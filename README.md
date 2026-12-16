@@ -1,112 +1,74 @@
-# mini-rag
+# mini-rag-app
 
-This is a minimal implementation of the RAG model for question answering.
+A RAG (Retrieval-Augmented Generation) API. Upload PDF or TXT files to a project, split them into chunks, embed the chunks into a vector database, then search them and get answers from an LLM. Prompts are available in Arabic and English.
 
-## Requirements
+Built as a learning project while following a RAG course.
 
-- Python 3.14
+## Stack
 
-#### Install Dependencies
+| Area | Tools |
+|---|---|
+| API | FastAPI, Uvicorn, Python 3.14 |
+| Vector database | PGVector (default) or Qdrant |
+| LLM providers | OpenAI-compatible APIs, Cohere, Ollama |
+| Database | PostgreSQL, SQLAlchemy (async), Alembic |
+| Background jobs | Celery, RabbitMQ, Redis, Flower |
+| Ops | Docker Compose, Nginx, Prometheus, Grafana |
 
-```bash
-sudo apt update
-sudo apt install libpq-dev gcc python3-dev
-```
+## API
 
-#### Install Python using MiniConda
+| Method | Endpoint | What it does |
+|---|---|---|
+| POST | `/api/v1/data/upload/{project_id}` | Upload a file to a project |
+| POST | `/api/v1/data/process/{project_id}` | Split the project's files into chunks |
+| POST | `/api/v1/data/process-and-push/{project_id}` | Process and index in one step |
+| POST | `/api/v1/nlp/index/push/{project_id}` | Embed the chunks into the vector database |
+| GET | `/api/v1/nlp/index/info/{project_id}` | Show the index details |
+| POST | `/api/v1/nlp/index/search/{project_id}` | Search the indexed chunks |
+| POST | `/api/v1/nlp/index/answer/{project_id}` | Answer a question from the documents |
 
-1) Download and install MiniConda from [here](https://docs.anaconda.com/free/miniconda/#quick-command-line-install)
-2) Create a new environment using the following command:
-```bash
-$ conda create -n mini-rag python=3.10
-```
-3) Activate the environment:
-```bash
-$ conda activate mini-rag
-```
+Interactive docs are at `/docs` once the app is running.
 
-### (Optional) Setup you command line interface for better readability
-
-```bash
-export PS1="\[\033[01;32m\]\u@\h:\w\n\[\033[00m\]\$ "
-```
-
-### (Optional) Run Ollama Local LLM Server using Colab + Ngrok
-
-- Check the [notebook](https://colab.research.google.com/drive/1KNi3-9KtP-k-93T3wRcmRe37mRmGhL9p?usp=sharing) + [Video](https://youtu.be/-epZ1hAAtrs)
-
-## Installation
-
-### Install the required packages
+## Run with Docker
 
 ```bash
-$ pip install -r requirements.txt
+cd docker
+cp .env.example .env
+# copy each env/.env.example.<name> to env/.env.<name> and fill in your values
+cp minirag/alembic.example.ini minirag/alembic.ini
+docker compose up -d --build
 ```
 
-### Setup the environment variables
+The app runs database migrations on start. More detail is in [docker/README.md](docker/README.md).
+
+| Service | URL |
+|---|---|
+| FastAPI | http://localhost:8000 |
+| Flower | http://localhost:5555 |
+| RabbitMQ | http://localhost:15672 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 |
+
+## Run locally (development)
+
+Start PostgreSQL with pgvector, RabbitMQ and Redis first (for example with Docker), then:
 
 ```bash
-$ cp .env.example .env
+python -m venv .venv
+.venv/Scripts/pip install -r src/requirements.txt   # on Linux or macOS: .venv/bin/pip
+cd src && cp .env.example .env                      # use localhost for the hosts
+cd models/db_schemes/minirag && cp alembic.example.ini alembic.ini && alembic upgrade head
 ```
 
-### Run Alembic Migration
+Then, from `src/`, run each in its own terminal:
 
 ```bash
-$ alembic upgrade head
+uvicorn main:app --reload --host 0.0.0.0 --port 5000
+python -m celery -A celery_app worker --queues=default,file_processing,data_indexing --loglevel=info
+python -m celery -A celery_app beat --loglevel=info
+python -m celery -A celery_app flower --conf=flowerconfig.py
 ```
 
-Set your environment variables in the `.env` file. Like `OPENAI_API_KEY` value.
+## License
 
-## Run Docker Compose Services
-
-```bash
-$ cd docker
-$ cp .env.example .env
-```
-
-- update `.env` with your credentials
-
-
-
-```bash
-$ cd docker
-$ sudo docker compose up -d
-```
-
-## Access Services
-
-- **FastAPI**: http://localhost:8000
-- **Flower Dashboard**: http://localhost:5555 (admin/password from env)
-- **Grafana**: http://localhost:3000
-- **Prometheus**: http://localhost:9090
-
-## Run the FastAPI server (Development Mode)
-
-```bash
-$ uvicorn main:app --reload --host 0.0.0.0 --port 5000
-```
-
-# Celery (Development Mode)
-
-For development, you can run Celery services manually instead of using Docker:
-
-To Run the **Celery worker**, you need to run the following command in a separate terminal:
-
-```bash
-$ python -m celery -A celery_app worker --queues=default,file_processing,data_indexing --loglevel=info
-```
-
-To run the **Beat scheduler**, you can run the following command in a separate terminal:
-
-```bash
-$ python -m celery -A celery_app beat --loglevel=info
-```
-
-To Run **Flower Dashboard**, you can run the following command in a separate terminal:
-
-```bash
-$ python -m celery -A celery_app flower --conf=flowerconfig.py
-```
-
-
-open your browser and go to `http://localhost:5555` to see the dashboard.
+Apache 2.0. See [LICENSE](LICENSE).
