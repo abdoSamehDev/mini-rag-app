@@ -195,7 +195,14 @@ branch protection too):
 3. **Docker build & compose config** — `docker compose config -q` using the example
    env files, CRLF check on `*.sh`, and a full build of the app image.
 
-No real LLM/embedding calls run in CI (no secrets). Full RAG flow is tested manually:
+The `app` and `docker` jobs log in to Docker Hub with the repo secrets `DOCKERHUB_USERNAME`
+and `DOCKERHUB_TOKEN` (a Public Repo Read-only token), because Docker Hub refuses anonymous
+pulls from runners. `docker/login-action` runs before Buildx; the `pgvector` service has its
+own `credentials` block, since service containers are pulled before any step runs. If these
+jobs fail with Docker Hub auth errors, the token has likely expired: make a new one and update
+`DOCKERHUB_TOKEN`.
+
+No real LLM/embedding calls run in CI (no LLM secrets). Full RAG flow is tested manually:
 upload → process-and-push → index/info → search → answer against a throwaway project id.
 
 Before pushing, run locally (tools from `requirements-dev.txt`):
@@ -251,3 +258,4 @@ New Alembic migrations are auto-formatted by a ruff `post_write_hook` configured
 - 2026-11-09 — Added CI workflow (lint & format, migrations & smoke test, Docker build), `ruff.toml`, `requirements-dev.txt`, this CLAUDE.md; formatted Alembic files; fixed `Settings` optional fields typed without `| None` (startup crash without a full `.env`) — [#5](https://github.com/abdoSamehDev/mini-rag-app/pull/5)
 - 2026-11-09 — Protected `main` (3 required CI checks) and enabled opt-in auto-merge
 - 2026-11-09 — Committed the CLAUDE.md reminder Stop hook (`.claude/settings.json` + `.claude/hooks/`) so it travels with the repo — [#5](https://github.com/abdoSamehDev/mini-rag-app/pull/5)
+- 2026-12-16 — CI logs in to Docker Hub (`DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets) after anonymous pulls started failing in the `app` and `docker` jobs — [#7](https://github.com/abdoSamehDev/mini-rag-app/pull/7)
